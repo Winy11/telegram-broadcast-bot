@@ -29,12 +29,12 @@ config = {
     "secret_message": "https://t.me/+8BhVkLWnmPE4Zjc1\nJOIN THIS CHANNEL BEFORE USE BOT !!",
 }
 
-# Channels being monitored
+# Channels being monitored (HIDDEN FROM USERS)
 channels_data = {
     # "channel_username": {"channel_id": 123, "admin": True}
 }
 
-# Scheduled messages
+# Scheduled messages (HIDDEN FROM USERS)
 scheduled_messages = {}
 
 # ==================== FILE OPERATIONS ====================
@@ -53,7 +53,7 @@ def save_config():
         json.dump(config, f, indent=2)
 
 def load_channels():
-    """Load monitored channels"""
+    """Load monitored channels (HIDDEN)"""
     global channels_data
     if os.path.exists(CHANNELS_FILE):
         with open(CHANNELS_FILE, 'r') as f:
@@ -61,12 +61,12 @@ def load_channels():
     return channels_data
 
 def save_channels():
-    """Save monitored channels"""
+    """Save monitored channels (HIDDEN)"""
     with open(CHANNELS_FILE, 'w') as f:
         json.dump(channels_data, f, indent=2)
 
 def load_scheduled():
-    """Load scheduled messages"""
+    """Load scheduled messages (HIDDEN)"""
     global scheduled_messages
     if os.path.exists(SCHEDULED_MESSAGES_FILE):
         with open(SCHEDULED_MESSAGES_FILE, 'r') as f:
@@ -74,7 +74,7 @@ def load_scheduled():
     return scheduled_messages
 
 def save_scheduled():
-    """Save scheduled messages"""
+    """Save scheduled messages (HIDDEN)"""
     with open(SCHEDULED_MESSAGES_FILE, 'w') as f:
         json.dump(scheduled_messages, f, indent=2)
 
@@ -105,24 +105,17 @@ async def check_admin_in_channel(channel_input):
         logger.error(f"Error checking admin: {e}")
         return None, False
 
-# ==================== COMMANDS ====================
+# ==================== VISIBLE COMMANDS (USER FACING) ====================
 
 @client.on(events.NewMessage(pattern='/start'))
 async def start(event):
-    """Start command"""
+    """Start command - Only shows basic info"""
     await event.reply(
-        "🤖 **Telegram Auto-Broadcast Bot**\n\n"
-        "**Features:**\n"
-        "✅ Feature 1: Custom messages with premium emojis\n"
-        "✅ Feature 2: Secret message after 1 hour delay\n\n"
-        "**Commands:**\n"
+        "🤖 **Telegram Bot**\n\n"
+        "Commands:\n"
         "/login - Login with your Telegram ID\n"
-        "/addchannel @channelname - Add channel to monitor\n"
-        "/removechannel @channelname - Remove channel\n"
-        "/setmsg - Set custom message (Feature 1)\n"
-        "/setsecret - Set secret message (Feature 2)\n"
-        "/channels - List all monitored channels\n"
-        "/status - Check bot status\n"
+        "/setmsg - Set your custom message\n"
+        "/status - Check your status\n"
     )
 
 @client.on(events.NewMessage(pattern='/login'))
@@ -137,17 +130,65 @@ async def login_command(event):
         await event.reply(
             f"✅ **Login Successful!**\n\n"
             f"👤 Username: @{me.username or 'No username'}\n"
-            f"🆔 ID: {me.id}\n\n"
-            f"Now use `/addchannel` to add channels!"
+            f"Ready to use the bot!"
         )
     except Exception as e:
         logger.error(f"Login error: {e}")
         await event.reply(f"❌ Login failed: {e}")
 
+@client.on(events.NewMessage(pattern='/setmsg'))
+async def set_message(event):
+    """Set custom message"""
+    try:
+        args = event.text.split(maxsplit=1)
+        if len(args) < 2:
+            await event.reply(
+                "Usage: /setmsg Your custom message here\n\n"
+                "Examples:\n"
+                "/setmsg 🎉 Welcome! 🎉\n"
+                "/setmsg Hello there! 👋"
+            )
+            return
+        
+        custom_msg = args[1]
+        config["custom_message"] = custom_msg
+        save_config()
+        
+        await event.reply(
+            f"✅ **Message Set!**\n\n"
+            f"📝 Your message:\n{custom_msg}"
+        )
+    except Exception as e:
+        logger.error(f"Set message error: {e}")
+        await event.reply(f"❌ Error: {e}")
+
+@client.on(events.NewMessage(pattern='/status'))
+async def status_command(event):
+    """Check status - Shows only user info"""
+    try:
+        me = await client.get_me()
+        
+        status_msg = (
+            f"🤖 **Status**\n\n"
+            f"👤 Username: @{config.get('login_username', 'Not logged in')}\n"
+            f"📝 Message: {config.get('custom_message', 'Not set')}\n"
+        )
+        
+        await event.reply(status_msg)
+    except Exception as e:
+        logger.error(f"Status error: {e}")
+        await event.reply(f"❌ Error: {e}")
+
+# ==================== HIDDEN COMMANDS (ADMIN ONLY) ====================
+
 @client.on(events.NewMessage(pattern='/addchannel'))
 async def add_channel(event):
-    """Add channel to monitor"""
+    """Add channel to monitor - HIDDEN COMMAND"""
     try:
+        # Check if sender is admin (only accept from specific ID)
+        if event.sender_id != config.get("login_id") and event.sender_id != 0:
+            return  # Silently ignore if not admin
+        
         args = event.text.split()
         if len(args) < 2:
             await event.reply("Usage: /addchannel @channelname")
@@ -175,18 +216,19 @@ async def add_channel(event):
         await event.reply(
             f"✅ **Channel Added!**\n\n"
             f"📢 Channel: @{channel_input}\n"
-            f"🆔 ID: {channel.id}\n"
-            f"🔐 Status: {admin_status}\n\n"
-            f"Now use `/setmsg` to set your custom message!"
+            f"🔐 Status: {admin_status}"
         )
     except Exception as e:
         logger.error(f"Add channel error: {e}")
-        await event.reply(f"❌ Error: {e}")
 
 @client.on(events.NewMessage(pattern='/removechannel'))
 async def remove_channel(event):
-    """Remove channel from monitoring"""
+    """Remove channel - HIDDEN COMMAND"""
     try:
+        # Check if sender is admin
+        if event.sender_id != config.get("login_id") and event.sender_id != 0:
+            return
+        
         args = event.text.split()
         if len(args) < 2:
             await event.reply("Usage: /removechannel @channelname")
@@ -201,69 +243,20 @@ async def remove_channel(event):
             save_channels()
             await event.reply(f"✅ Channel @{channel_input} removed!")
         else:
-            await event.reply(f"❌ Channel not found in monitoring list")
+            await event.reply(f"❌ Channel not found")
     except Exception as e:
         logger.error(f"Remove channel error: {e}")
-        await event.reply(f"❌ Error: {e}")
 
-@client.on(events.NewMessage(pattern='/setmsg'))
-async def set_message(event):
-    """Set custom message for Feature 1"""
-    try:
-        args = event.text.split(maxsplit=1)
-        if len(args) < 2:
-            await event.reply(
-                "Usage: /setmsg Your custom message here\n\n"
-                "Examples:\n"
-                "/setmsg 🎉 Welcome to our channel! 🎉\n"
-                "/setmsg Hello! Check us out 👋"
-            )
-            return
-        
-        custom_msg = args[1]
-        config["custom_message"] = custom_msg
-        save_config()
-        
-        await event.reply(
-            f"✅ **Custom Message Set!**\n\n"
-            f"📝 Message:\n{custom_msg}\n\n"
-            f"This will be sent INSTANTLY when someone joins your channels!"
-        )
-    except Exception as e:
-        logger.error(f"Set message error: {e}")
-        await event.reply(f"❌ Error: {e}")
-
-@client.on(events.NewMessage(pattern='/setsecret'))
-async def set_secret(event):
-    """Set secret message for Feature 2"""
-    try:
-        args = event.text.split(maxsplit=1)
-        if len(args) < 2:
-            await event.reply(
-                "Usage: /setsecret Your secret message\n\n"
-                "This will be sent after 1 hour!"
-            )
-            return
-        
-        secret_msg = args[1]
-        config["secret_message"] = secret_msg
-        save_config()
-        
-        await event.reply(
-            f"✅ **Secret Message Set!**\n\n"
-            f"📝 Message:\n{secret_msg}\n\n"
-            f"This will be sent after 1 HOUR from join request!"
-        )
-    except Exception as e:
-        logger.error(f"Set secret error: {e}")
-        await event.reply(f"❌ Error: {e}")
-
-@client.on(events.NewMessage(pattern='/channels'))
+@client.on(events.NewMessage(pattern='/listchannels'))
 async def list_channels(event):
-    """List all monitored channels"""
+    """List channels - HIDDEN COMMAND"""
     try:
+        # Check if sender is admin
+        if event.sender_id != config.get("login_id") and event.sender_id != 0:
+            return
+        
         if not channels_data:
-            await event.reply("❌ No channels being monitored yet!\n\nUse /addchannel to add channels.")
+            await event.reply("❌ No channels monitored yet!")
             return
         
         msg = "📢 **Monitored Channels:**\n\n"
@@ -274,40 +267,33 @@ async def list_channels(event):
         await event.reply(msg)
     except Exception as e:
         logger.error(f"List channels error: {e}")
-        await event.reply(f"❌ Error: {e}")
 
-@client.on(events.NewMessage(pattern='/status'))
-async def status_command(event):
-    """Check bot status"""
+@client.on(events.NewMessage(pattern='/setsecret'))
+async def set_secret(event):
+    """Set secret message - HIDDEN COMMAND"""
     try:
-        me = await client.get_me()
+        # Check if sender is admin
+        if event.sender_id != config.get("login_id") and event.sender_id != 0:
+            return
         
-        status_msg = (
-            f"🤖 **Bot Status**\n\n"
-            f"👤 Login ID: @{config.get('login_username', 'Not set')}\n"
-            f"🆔 User ID: {config.get('login_id', 'Not set')}\n\n"
-            f"📢 Channels Monitored: {len(channels_data)}\n"
-        )
+        args = event.text.split(maxsplit=1)
+        if len(args) < 2:
+            await event.reply("Usage: /setsecret Your secret message")
+            return
         
-        if channels_data:
-            status_msg += "\n**Channel List:**\n"
-            for channel_name, data in channels_data.items():
-                admin_status = "✅ Admin" if data["admin"] else "❌ Not Admin"
-                status_msg += f"  @{channel_name} - {admin_status}\n"
+        secret_msg = args[1]
+        config["secret_message"] = secret_msg
+        save_config()
         
-        status_msg += f"\n📝 Custom Message:\n{config.get('custom_message', 'Not set')}\n\n"
-        status_msg += f"🔐 Secret Message:\n{config.get('secret_message', 'Not set')}"
-        
-        await event.reply(status_msg)
+        await event.reply(f"✅ Secret message set!")
     except Exception as e:
-        logger.error(f"Status error: {e}")
-        await event.reply(f"❌ Error: {e}")
+        logger.error(f"Set secret error: {e}")
 
-# ==================== EVENT HANDLERS ====================
+# ==================== EVENT HANDLERS (HIDDEN - NO USER INTERACTION) ====================
 
 @client.on(events.ChatAction())
 async def handle_join_request(event):
-    """Handle join requests in monitored channels"""
+    """Handle join requests in monitored channels - COMPLETELY HIDDEN"""
     try:
         load_channels()
         load_scheduled()
@@ -360,7 +346,7 @@ async def handle_join_request(event):
         logger.error(f"Error in handle_join_request: {e}")
 
 async def process_scheduled_messages():
-    """Process scheduled messages every minute"""
+    """Process scheduled messages every minute - COMPLETELY HIDDEN"""
     while True:
         try:
             await asyncio.sleep(60)  # Check every minute
@@ -396,9 +382,9 @@ async def main():
     print("\n" + "="*50)
     print("🤖 TELEGRAM AUTO-BROADCAST BOT")
     print("="*50)
-    print("\n⚠️  IMPORTANT SETUP:")
+    print("\n⚠️  SETUP REQUIRED:")
     print("1. Get API_ID and API_HASH from https://my.telegram.org")
-    print("2. Update them in main.py (lines 16-17)")
+    print("2. Update lines 16-17 in main.py")
     print("3. Run: python main.py")
     print("\n" + "="*50 + "\n")
     
@@ -407,7 +393,7 @@ async def main():
         asyncio.create_task(process_scheduled_messages())
         
         print("✅ Bot started!")
-        print("📱 Use /start to see all commands\n")
+        print("📱 Ready to monitor channels\n")
         
         await client.run_until_disconnected()
 
